@@ -1,0 +1,8 @@
+{
+  "name": "lam-video",
+  "displayName": "Làm video",
+  "version": "1.0.0",
+  "description": "Nhắn \"bắt đầu\", trả lời vài câu hỏi, nhận về video dọc để đăng TikTok. Dành cho máy Mac.",
+  "author": { "name": "LamVideo" },
+  "keywords": ["video", "tiktok", "reels", "tiếng Việt"]
+}

@@ -1,0 +1,12 @@
+{
+  "name": "lam-video-plugins",
+  "description": "Plugin làm video dọc bằng cách trả lời câu hỏi",
+  "owner": { "name": "LamVideo" },
+  "plugins": [
+    {
+      "name": "lam-video",
+      "source": "./lam-video",
+      "description": "Nhắn \"bắt đầu\", trả lời vài câu hỏi, nhận về video dọc để đăng TikTok."
+    }
+  ]
+}

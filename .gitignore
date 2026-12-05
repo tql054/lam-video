@@ -1,0 +1,10 @@
+# Chỉ đưa plugin lên kho, mọi thứ khác (video, ảnh riêng) ở lại trên máy.
+/*
+!/.gitignore
+!/.claude-plugin/
+!/README.md
+!/lam-video/
+!/lam-video.plugin
+.DS_Store
+# Máy này bỏ qua SKILL.md ở mọi nơi; thiếu file này plugin không chạy.
+!SKILL.md

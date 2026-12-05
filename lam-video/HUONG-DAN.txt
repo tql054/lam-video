@@ -1,0 +1,19 @@
+LÀM VIDEO TIKTOK BẰNG CÁCH TRẢ LỜI CÂU HỎI
+
+Cần có: máy Mac, và tài khoản Claude trả phí (gói Pro trở lên).
+
+CÀI MỘT LẦN
+1. Vào claude.com/download, tải ứng dụng Claude cho Mac, mở lên và đăng nhập.
+2. Kéo cả thư mục LamVideo này vào thư mục nhà của bạn
+   (trong Finder: menu Đi > Nhà). Đừng để ở Desktop hay Downloads.
+
+MỖI LẦN LÀM VIDEO
+1. Mở Claude, chọn mục Code ở phía trên.
+2. Chỗ chọn thư mục, chọn LamVideo. Nếu Claude hỏi có tin thư mục này không, đồng ý.
+3. Nhắn: bắt đầu
+4. Trả lời từng câu. Không biết trả lời sao thì nhắn: gợi ý giúp mình
+
+Khi Claude xin phép chạy một việc nào đó để dựng video, bấm cho phép.
+Video làm xong nằm ngay trong thư mục LamVideo.
+
+Muốn sửa thì cứ nói bình thường, ví dụ: "cảnh 2 dài quá", "đổi giá thành 99K".
