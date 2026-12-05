@@ -1,8 +1,16 @@
 {
   "name": "lam-video",
   "displayName": "Làm video",
-  "version": "1.0.0",
-  "description": "Nhắn \"bắt đầu\", trả lời vài câu hỏi, nhận về video dọc để đăng TikTok. Dành cho máy Mac.",
-  "author": { "name": "LamVideo" },
-  "keywords": ["video", "tiktok", "reels", "tiếng Việt"]
+  "version": "1.1.0",
+  "description": "Nhắn \"bắt đầu\", trả lời vài câu hỏi, nhận về video dọc để đăng TikTok: short quảng cáo ngắn từ một tin nhắn, hoặc video nhiều cảnh từ ảnh, clip của bạn. Dành cho máy Mac.",
+  "author": {
+    "name": "LamVideo"
+  },
+  "keywords": [
+    "video",
+    "tiktok",
+    "reels",
+    "short quảng cáo",
+    "tiếng Việt"
+  ]
 }

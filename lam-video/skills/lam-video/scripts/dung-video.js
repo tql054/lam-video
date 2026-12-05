@@ -18,6 +18,9 @@ const PHIM = /\.(mp4|mov|m4v|webm|mkv|avi)$/i
 
 function loi(msg) { throw new Error(msg) }
 
+/** Việc không làm được nhưng vẫn dựng tiếp; in ra cuối để Claude báo lại người dùng. */
+const LUU_Y = []
+
 function chay(path, args) {
   const t = $.NSTask.alloc.init, p = $.NSPipe.pipe
   t.launchPath = path
@@ -211,6 +214,7 @@ function veSanPham(files, tam, ten, cat) {
   const tach = cat === false ? [] : sach.map((f, i) => tachNen(f, `${tam}/${ten}-${i}-cat.png`))
   // Một ảnh không tách được thì cả hàng giữ nền, trộn hai kiểu trông lộn xộn.
   const duoc = tach.length > 0 && tach.every(Boolean)
+  if (tach.length && !duoc) LUU_Y.push(`Không tách được nền ${files.filter((f, i) => !tach[i]).map(f => `"${f.replace(/^.*\//, '')}"`).join(', ')}, cả hàng ảnh sản phẩm giữ nền`)
   const ims = (duoc ? tach : sach).map(f => {
     const im = $.NSImage.alloc.initWithContentsOfFile(f)
     return { im, tl: im.size.width / im.size.height, cat: duoc }
@@ -239,6 +243,75 @@ function veSanPham(files, tam, ten, cat) {
   })
 }
 
+/** Cạnh dài nhất của sticker, tính theo phần bề ngang khung hình. */
+const coSticker = s => Math.round(Math.min(0.9, Math.max(0.08, s.size || 0.3)) * W)
+
+/** Biểu tượng cảm xúc vẽ bằng font có sẵn của máy, không cần file. */
+function veEmoji(e, S, file) {
+  const t = $(String(e)), o = $({ NSFont: $.NSFont.fontWithNameSize('AppleColorEmoji', S * 0.8) })
+  const z = t.sizeWithAttributes(o)
+  return veAnh(S, S, file, () => t.drawAtPointWithAttributes($.NSMakePoint((S - z.width) / 2, (S - z.height) / 2), o))
+}
+
+/** Ảnh dán: ảnh trong suốt hoặc đã tách nền có viền trắng như sticker cắt sẵn; ảnh chụp thường có khung bo góc. */
+function veSticker(s, src, tam, ten) {
+  const S = coSticker(s)
+  if (s.emoji) return veEmoji(s.emoji, S, `${tam}/${ten}.png`)
+  const goc = chuanAnh(src, `${tam}/${ten}-g.png`, 1600).file
+  const cat = s.cutout ? tachNen(goc, `${tam}/${ten}-c.png`) : null
+  if (s.cutout && !cat) LUU_Y.push(`Không tách được nền ảnh "${src.replace(/^.*\//, '')}", đã giữ nguyên nền`)
+  const p = cat || goc
+  const rep = $.NSBitmapImageRep.imageRepWithContentsOfFile(p)
+  const pw = Number(rep.pixelsWide), ph = Number(rep.pixelsHigh)
+  const trong = !!cat || [[0, 0], [pw - 1, 0], [0, ph - 1], [pw - 1, ph - 1]]
+    .some(([x, y]) => Number(rep.colorAtXY(x, y).alphaComponent) < 0.5)
+  const im = $.NSImage.alloc.initWithContentsOfFile(p)
+  const tl = pw / ph, w = tl >= 1 ? S : S * tl, h = tl >= 1 ? S / tl : S
+  const bong = s.shadow !== false
+  const vien = trong && s.border !== false && (cat || s.border) ? 12 : 0
+  const le = (trong ? vien : 10) + (bong ? 26 : 2)
+  const rect = $.NSMakeRect(le, le, w, h)
+
+  // Viền trắng = bóng trắng của hình vẽ lệch quanh một vòng tròn; vẽ ra ảnh riêng để đổ bóng một lần.
+  let vienAnh = null
+  if (vien) {
+    const trang = veAnh(w, h, `${tam}/${ten}-trang.png`, () => {
+      im.drawInRectFromRectOperationFraction($.NSMakeRect(0, 0, w, h), $.NSZeroRect, $.NSCompositingOperationCopy, 1)
+      $.NSGraphicsContext.currentContext.compositingOperation = $.NSCompositingOperationSourceIn
+      mau('#FFFFFF').setFill
+      $.NSBezierPath.fillRect($.NSMakeRect(0, 0, w, h))
+    })
+    const tr = $.NSImage.alloc.initWithContentsOfFile(trang.file)
+    vienAnh = $.NSImage.alloc.initWithContentsOfFile(veAnh(w + vien * 2, h + vien * 2, `${tam}/${ten}-vien.png`, () => {
+      for (let a = 0; a < 24; a++) {
+        const g = a / 24 * 2 * Math.PI
+        tr.drawInRectFromRectOperationFraction($.NSMakeRect(vien + Math.cos(g) * vien, vien + Math.sin(g) * vien, w, h),
+          $.NSZeroRect, $.NSCompositingOperationSourceOver, 1)
+      }
+    }).file)
+  }
+
+  return veAnh(w + le * 2, h + le * 2, `${tam}/${ten}.png`, () => {
+    $.NSGraphicsContext.saveGraphicsState
+    if (bong) {
+      const b = $.NSShadow.alloc.init
+      b.shadowBlurRadius = 18; b.shadowOffset = $.NSMakeSize(0, -6); b.shadowColor = mau('#000000', 0.45); b.set
+    }
+    if (vienAnh) vienAnh.drawInRectFromRectOperationFraction($.NSMakeRect(le - vien, le - vien, w + vien * 2, h + vien * 2),
+      $.NSZeroRect, $.NSCompositingOperationSourceOver, 1)
+    else if (trong) im.drawInRectFromRectOperationFraction(rect, $.NSZeroRect, $.NSCompositingOperationSourceOver, 1)
+    else hop(le - 10, le - 10, w + 20, h + 20, 24, mau('#FFFFFF'))
+    $.NSGraphicsContext.restoreGraphicsState
+    if (vienAnh) im.drawInRectFromRectOperationFraction(rect, $.NSZeroRect, $.NSCompositingOperationSourceOver, 1)
+    else if (!trong) {
+      $.NSGraphicsContext.saveGraphicsState
+      $.NSBezierPath.bezierPathWithRoundedRectXRadiusYRadius(rect, 16, 16).addClip
+      im.drawInRectFromRectOperationFraction(rect, $.NSZeroRect, $.NSCompositingOperationSourceOver, 1)
+      $.NSGraphicsContext.restoreGraphicsState
+    }
+  })
+}
+
 // ---------- Phụ đề ----------
 
 /** Chia lời nói thành cụm tối đa 6 tiếng, ngắt ở dấu câu, các cụm trong câu dài gần bằng nhau. */
@@ -255,15 +328,16 @@ function chiaCum(loi) {
   }
   return ra.map(c => ({
     text: c.join(' ').replace(/[.,;:]$/, ''),
+    tu: c,
     // Tiếng Việt mỗi tiếng dài gần bằng nhau; con số đọc dài hơn nên tính theo chữ số.
     nang: c.reduce((a, t) => a + Math.max(1, (t.match(/\d/g) || []).length * 1.3), 0),
   }))
 }
 
 /** Các khoảng có tiếng nói, để phụ đề không chạy trong lúc im lặng. */
-function khoangNoi(file, tu, dur) {
+function khoangNoi(file, tu, dur, ngan = 0.3) {
   const o = chay(FFMPEG, ['-hide_banner', '-nostdin', '-ss', so(tu), '-t', so(dur), '-i', file,
-    '-vn', '-af', 'highpass=f=120,silencedetect=noise=-32dB:d=0.3', '-f', 'null', '-']).out
+    '-vn', '-af', `highpass=f=120,silencedetect=noise=-32dB:d=${ngan}`, '-f', 'null', '-']).out
   const ra = []
   let t = 0
   for (const m of o.matchAll(/silence_(start|end): (-?[\d.]+)/g)) {
@@ -273,8 +347,23 @@ function khoangNoi(file, tu, dur) {
   return ra.length ? ra : [[0, dur]]
 }
 
-function khopPhuDe(loi, khoang) {
-  const cum = chiaCum(loi), tong = cum.reduce((a, c) => a + c.nang, 0)
+const demTieng = s => String(s || '').trim().split(/\s+/).filter(Boolean).length
+
+/** Cảnh không có tiếng: đủ lâu để đọc hết phụ đề, khoảng 3,3 tiếng mỗi giây. */
+const thoiGianDoc = s => Math.max(3, demTieng(s) / 3.3 + 0.8)
+
+function giongLinh(loiNoi, ra) {
+  ghiFile(`${ra}.txt`, loiNoi)
+  const r = chay('/usr/bin/say', ['-v', 'Linh', '-o', `${ra}.aiff`, '-f', `${ra}.txt`])
+  if (r.code !== 0 || !tonTai(`${ra}.aiff`)) loi('Máy chưa có giọng đọc tiếng Việt "Linh"')
+  return `${ra}.aiff`
+}
+
+const khopPhuDe = (loi, khoang) => khopCum(chiaCum(loi), khoang)
+
+/** Rải các cụm lên phần có tiếng nói, cụm nặng (nhiều tiếng, nhiều chữ số) chiếm lâu hơn. */
+function khopCum(cum, khoang) {
+  const tong = cum.reduce((a, c) => a + c.nang, 0)
   const noi = khoang.reduce((a, [b, c]) => a + c - b, 0)
   const doi = (x, dau) => { // vị trí trong phần có tiếng → thời điểm thật
     for (const [b, c] of khoang) {
@@ -286,7 +375,7 @@ function khopPhuDe(loi, khoang) {
   let x = 0
   return cum.map(c => {
     const at = doi(x / tong * noi, true); x += c.nang
-    return { text: c.text, at, until: doi(x / tong * noi, false) }
+    return { text: c.text, tu: c.tu, at, until: doi(x / tong * noi, false) }
   })
 }
 
@@ -320,20 +409,45 @@ function dungCanh(c, i, goc, tam) {
   const start = c.start || 0
   if (tt && start >= tt.dur) loi(`Cảnh ${i + 1}: clip chỉ dài ${so(tt.dur)}s, không cắt từ giây ${start} được`)
 
+  // Video có giọng đọc chung: độ dài và phụ đề của cảnh đã tính sẵn từ file giọng.
+  const chung = c._chung
+  if (chung && c.voice) loi(`Cảnh ${i + 1}: video đã có giọng đọc chung, bỏ "voice" của cảnh`)
   let giong = null
   if (c.voice === 'linh') {
     if (!c.say) loi(`Cảnh ${i + 1}: cần "say" để đọc bằng giọng Linh`)
-    ghiFile(`${tam}/${ten}.txt`, c.say)
-    giong = `${tam}/${ten}.aiff`
-    const r = chay('/usr/bin/say', ['-v', 'Linh', '-o', giong, '-f', `${tam}/${ten}.txt`])
-    if (r.code !== 0 || !tonTai(giong)) loi('Máy chưa có giọng đọc tiếng Việt "Linh"')
+    giong = giongLinh(c.say, `${tam}/${ten}`)
   } else if (c.voice) giong = tim(c.voice)
   const dGiong = giong ? thongTin(giong).dur : 0
 
   // Làm tròn theo khung hình để hình và tiếng không lệch dần sau nhiều cảnh.
-  let dur = c.duration || (giong ? dGiong + 0.35 : tt ? tt.dur - start : 4)
+  let dur = chung ? chung.dur
+    : c.duration || (giong ? dGiong + 0.35 : tt ? tt.dur - start : c.say ? thoiGianDoc(c.say) : 4)
   if (giong && dur < dGiong) dur = dGiong + 0.2
   dur = Math.round(dur * FPS) / FPS
+
+  const coTieng = laPhim && tt.tieng && !c.mute && !giong && !chung
+  let pd = []
+  if (chung) pd = chung.pd
+  else if (c.say) pd = khopPhuDe(c.say, giong ? khoangNoi(giong, 0, dGiong)
+    : coTieng ? khoangNoi(nguon, start, Math.min(dur, tt.dur - start)) : [[0, dur]])
+
+  // `at`/`until` nhận số giây hoặc cụm từ trong lời nói: hiện đúng lúc nói tới cụm đó.
+  const chuanTu = s => String(s).normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+  const dongTu = pd.flatMap(p => p.tu.map((t, k) => ({ t: chuanTu(t), at: p.at + (p.until - p.at) * k / p.tu.length })))
+    .filter(x => x.t)
+  const moc = (v, macDinh) => {
+    if (v === undefined || v === null || v === '') return macDinh
+    if (typeof v === 'number') return Math.min(Math.max(v, 0), dur)
+    const can = String(v).split(/\s+/).map(chuanTu).filter(Boolean)
+    for (let a = 0; can.length && a + can.length <= dongTu.length; a++)
+      if (can.every((t, b) => dongTu[a + b].t === t)) return dongTu[a].at
+    loi(`Cảnh ${i + 1}: không thấy "${v}" trong lời nói của cảnh`)
+  }
+  const khoangHien = s => {
+    const at = moc(s.at, 0), until = Math.min(moc(s.until, dur), dur)
+    if (until <= at) loi(`Cảnh ${i + 1}: có thứ hiện từ giây ${so(at)} mà tắt ở giây ${so(until)}`)
+    return [at, until]
+  }
 
   const vao = [], loc = []
   const them = (...a) => { vao.push(...a); return vao.filter(x => x === '-i').length - 1 }
@@ -361,7 +475,7 @@ function dungCanh(c, i, goc, tam) {
   }
 
   for (const [j, s] of (c.inserts || []).entries()) {
-    const f = tim(s.file), at = s.at || 0, until = Math.min(s.until || dur, dur)
+    const f = tim(s.file), [at, until] = khoangHien(s)
     if (PHIM.test(f)) {
       const t = thongTin(f), n = them('-ss', so(s.start || 0), '-t', so(until - at), '-i', f)
       loc.push(vaoKhung(`[${n}:v]fps=${FPS},${t.hdr ? `scale='min(1920,iw)':-2,${SDR}` : ''}`, `[ch${j}]`, t.w, t.h, s.fit))
@@ -373,37 +487,71 @@ function dungCanh(c, i, goc, tam) {
     lop(`chen${j}`, 0, 0, at, until)
   }
 
-  // Các lớp cùng vị trí và cùng lúc được xếp chồng theo chiều dọc, không đè lên nhau.
+  // Vị trí: hàng tren/giua/duoi ghép cột trai/giua/phai, hoặc [x, y] là tâm tính theo phần khung hình.
+  // Lớp đặt theo hàng không đè lên lớp nào đã đặt cùng lúc: dời lên hoặc xuống tới chỗ trống gần nhất.
+  // Giữ trong vùng dưới thanh trên của TikTok và trên phụ đề; cột phải chừa chỗ cho cột nút thích, bình luận.
+  const HANG = { tren: 210, giua: 780, duoi: 1270 }, TREN = 150, DUOI = 1300
   const daDat = []
-  const dat = (o, vt, at, until) => {
-    const trung = daDat.filter(d => d.vt === vt && d.at < until && at < d.until)
-    const y = vt === 'duoi'
-      ? Math.min(1270, ...trung.map(d => d.y - 24)) - o.h
-      : Math.max(vt === 'giua' ? 780 : 210, ...trung.map(d => d.y + d.h + 24))
-    daDat.push({ vt, at, until, y, h: o.h })
-    return Math.round(y)
+  const dat = (o, pos, at, until) => {
+    if (Array.isArray(pos)) {
+      const [fx, fy] = pos.map(Number)
+      if (!(fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1)) loi(`Cảnh ${i + 1}: vị trí [${pos}] phải là hai số từ 0 đến 1`)
+      const x = Math.min(Math.max(fx * W - o.w / 2, 0), W - o.w), y = Math.min(Math.max(fy * H - o.h / 2, 0), H - o.h)
+      daDat.push({ hang: null, x, y, w: o.w, h: o.h, at, until })
+      return { x: Math.round(x), y: Math.round(y) }
+    }
+    const [hang, cot = 'giua'] = String(pos).split('-')
+    if (!(hang in HANG) || !['trai', 'giua', 'phai'].includes(cot))
+      loi(`Cảnh ${i + 1}: không hiểu vị trí "${pos}". Dùng tren, giua, duoi, tren-trai, duoi-phai... hoặc [x, y]`)
+    const x = Math.max(0, cot === 'trai' ? 60 : cot === 'phai' ? W - o.w - (hang === 'tren' ? 60 : 150) : (W - o.w) / 2)
+    const cung = daDat.filter(d => d.at < until && at < d.until && d.x < x + o.w && x < d.x + d.w)
+    const de = y => cung.some(d => d.y < y + o.h + 24 && y < d.y + d.h + 24)
+    const goc = hang === 'duoi' ? HANG.duoi - o.h : HANG[hang]
+    const thu = [goc, ...cung.flatMap(d => [d.y + d.h + 24, d.y - 24 - o.h])]
+      .filter(y => y >= TREN && y + o.h <= DUOI && !de(y))
+      .sort((a, b) => Math.abs(a - goc) - Math.abs(b - goc))
+    const y = thu.length ? thu[0] : goc
+    daDat.push({ hang, x, y, w: o.w, h: o.h, at, until })
+    return { x: Math.round(x), y: Math.round(y) }
   }
-  const bat = (o, vt, at, until, trai) => {
-    const n = them('-i', o.file), y = dat(o, vt, at, until), x = Math.round((W - o.w) / 2)
+  const bat = (o, pos, at, until, { trai = false, nhun = false } = {}) => {
+    const n = o.nhan || `${them('-i', o.file)}:v`, { x, y } = dat(o, pos, at, until)
     const lech = `pow(max(0,1-(t-${so(at)})/0.2),2)`
-    if (trai) lop(`${n}:v`, `${x}-500*${lech}`, y, at, until)
-    else lop(`${n}:v`, x, `${y}+70*${lech}`, at, until)
+    const lac = nhun ? `+12*sin(2*PI*0.8*(t-${so(at)}))` : ''
+    if (trai) lop(n, `${x}-500*${lech}`, `${y}${lac}`, at, until)
+    else lop(n, x, `${y}+70*${lech}${lac}`, at, until)
   }
 
   for (const [j, p] of (c.products || []).entries()) {
-    const at = p.at || 0, until = Math.min(p.until || dur, dur)
+    const [at, until] = khoangHien(p)
     bat(veSanPham(p.files.map(tim), tam, `${ten}-sp${j}`, p.cutout), p.pos || 'tren', at, until)
   }
   for (const [j, t] of (c.texts || []).entries()) {
-    const at = t.at || 0, until = Math.min(t.until || dur, dur), kieu = t.style || 'tieu-de'
+    const [at, until] = khoangHien(t), kieu = t.style || 'tieu-de'
     const o = veChu(t.text, kieu, `${tam}/${ten}-chu${j}.png`, t.scale)
-    bat(o, t.pos || (kieu === 'gia' || kieu === 'khuyen-mai' ? 'duoi' : 'tren'), at, until, kieu === 'tieu-de')
+    bat(o, t.pos || (kieu === 'gia' || kieu === 'khuyen-mai' ? 'duoi' : 'tren'), at, until, { trai: kieu === 'tieu-de' })
   }
 
-  const coTieng = laPhim && tt.tieng && !c.mute && !giong
+  // Sticker chung (logo tiệm) nằm suốt cảnh và được giữ chỗ trước sticker riêng của cảnh.
+  const dan = [...(c.globalStickers === false ? [] : (c._danChung || []).map(s => ({ ...s, at: 0, until: dur }))),
+    ...(c.stickers || [])]
+  for (const [j, s] of dan.entries()) {
+    if (!s.file && !s.emoji) loi(`Cảnh ${i + 1}: sticker cần "file" hoặc "emoji"`)
+    const [at, until] = khoangHien(s), f = s.file ? tim(s.file) : null
+    let o
+    if (f && (PHIM.test(f) || /\.gif$/i.test(f))) {
+      // Sticker động: lặp lại suốt lúc hiện, bắt đầu từ khung đầu đúng lúc xuất hiện.
+      const t = thongTin(f), S = coSticker(s), tl = t.w / t.h
+      const w = 2 * Math.round((tl >= 1 ? S : S * tl) / 2), h = 2 * Math.round((tl >= 1 ? S / tl : S) / 2)
+      const n = them(...(/\.gif$/i.test(f) ? ['-ignore_loop', '0'] : ['-stream_loop', '-1']), '-i', f)
+      loc.push(`[${n}:v]fps=${FPS},scale=${w}:${h},format=rgba,setpts=PTS-STARTPTS+${so(at)}/TB[dan${j}]`)
+      o = { w, h, nhan: `dan${j}` }
+    } else o = veSticker(s, f, tam, `${ten}-dan${j}`)
+    bat(o, s.pos || 'tren-phai', at, until, { nhun: !!s.float })
+  }
+
   if (c.say && c.subtitles !== false) {
-    const khoang = giong ? khoangNoi(giong, 0, dGiong) : coTieng ? khoangNoi(nguon, start, Math.min(dur, tt.dur - start)) : [[0, dur]]
-    khopPhuDe(c.say, khoang).forEach((p, j) => {
+    pd.forEach((p, j) => {
       const o = veChu(p.text, 'phu-de', `${tam}/${ten}-pd${j}.png`)
       lop(`${them('-i', o.file)}:v`, Math.round((W - o.w) / 2), 1370 - Math.round(o.h / 2), p.at, p.until)
     })
@@ -424,6 +572,54 @@ function dungCanh(c, i, goc, tam) {
   return { file: ra, dur, tieng: !!(giong || coTieng) }
 }
 
+/**
+ * Một file giọng đọc cho cả video, chia theo `say` của từng cảnh: cảnh đổi đúng lúc lời của cảnh đó bắt đầu,
+ * nên lời dài vẫn khớp hình mà không phải cắt file ghi âm. Ghi `_chung` (độ dài, phụ đề) vào từng cảnh có lời.
+ * Cảnh không lời chỉ được ở đầu (intro, giọng bắt đầu sau nó) hoặc cuối (outro, sau khi giọng hết):
+ * ở giữa thì không biết phải ngắt giọng chỗ nào. Trả file giọng và số cảnh intro.
+ */
+function giongChung(d, goc, tam) {
+  const coLoi = d.scenes.map(c => demTieng(c.say) > 0)
+  const dau = coLoi.indexOf(true), cuoi = coLoi.lastIndexOf(true)
+  if (dau < 0) loi('Video có giọng đọc chung thì phải có ít nhất một cảnh có "say"')
+  const giua = coLoi.findIndex((x, j) => !x && j > dau && j < cuoi)
+  if (giua >= 0) loi(`Cảnh ${giua + 1}: video có giọng đọc chung thì cảnh không lời chỉ được ở đầu (intro) hoặc cuối (outro). ` +
+    'Thêm lời cho cảnh này hoặc chuyển nó ra đầu, cuối video')
+  const noi = d.scenes.slice(dau, cuoi + 1)
+  let file
+  if (d.voice === 'linh') file = giongLinh(noi.map(c => c.say.trim()).join('\n'), `${tam}/giong-chung`)
+  else {
+    file = d.voice.startsWith('/') ? d.voice : `${goc}/${d.voice}`
+    if (!tonTai(file)) loi(`Không thấy file giọng đọc "${d.voice}"`)
+  }
+  const dV = thongTin(file).dur
+  if (!dV) loi(`Không đọc được tiếng trong file "${d.voice}"`)
+
+  const cumCanh = noi.map(c => chiaCum(c.say)), khoang = khoangNoi(file, 0, dV, 0.2)
+  const tat = khopCum(cumCanh.flat(), khoang)
+  // Ước chỗ đổi cảnh theo số tiếng, rồi kéo về khoảng ngừng thật gần nhất (trong 1,5 giây):
+  // ước theo số tiếng có thể lệch vài trăm mili giây, đủ để hình đổi khi lời cảnh sau đã bắt đầu.
+  const ngung = khoang.slice(1).map((k, n) => [khoang[n][1], k[0]])
+  let k = 0
+  const moc = cumCanh.map((cs, j) => {
+    const uoc = tat[k].at; k += cs.length
+    if (!j) return 0
+    const gan = ngung.filter(([a, b]) => Math.abs((a + b) / 2 - uoc) < 1.5)
+      .sort((p, q) => Math.abs((p[0] + p[1]) / 2 - uoc) - Math.abs((q[0] + q[1]) / 2 - uoc))[0]
+    return gan ? gan[1] - Math.min(0.12, (gan[1] - gan[0]) / 2) : uoc - 0.15
+  })
+  moc.push(dV + 0.4)
+  const khung = moc.map(t => Math.round(t * FPS))
+  noi.forEach((c, j) => {
+    const tu = khung[j] / FPS, den = khung[j + 1] / FPS, dur = den - tu
+    if (dur < 0.5) loi(`Cảnh ${dau + j + 1}: lời quá ngắn để thành một cảnh, gộp với cảnh bên cạnh`)
+    // Khớp phụ đề lại trong riêng phần tiếng của cảnh, để sai số không dồn sang cảnh sau.
+    const rieng = khoang.map(([a, b]) => [Math.max(a, tu) - tu, Math.min(b, den) - tu]).filter(([a, b]) => b - a > 0.05)
+    c._chung = { dur, pd: khopCum(cumCanh[j], rieng.length ? rieng : [[0, dur]]) }
+  })
+  return { file, intro: dau }
+}
+
 // ---------- Chạy ----------
 
 function dung(file) {
@@ -439,20 +635,33 @@ function dung(file) {
   const tam = ObjC.unwrap($.NSTemporaryDirectory()) + 'lam-video-' + ObjC.unwrap($.NSUUID.UUID.UUIDString)
   taoThuMuc(tam)
   try {
+    if (d.stickers) d.scenes.forEach(c => { c._danChung = d.stickers })
+    const chung = d.voice ? giongChung(d, goc, tam) : null
     const canh = d.scenes.map((c, i) => dungCanh(c, i, goc, tam))
-    const tong = canh.reduce((a, c) => a + c.dur, 0), coGiong = canh.some(c => c.tieng)
+    const tong = canh.reduce((a, c) => a + c.dur, 0), coGiong = !!chung || canh.some(c => c.tieng)
     ghiFile(`${tam}/ds.txt`, canh.map(c => `file '${c.file}'`).join('\n'))
 
     const ra = `${goc}/${d.output || 'video.mp4'}`
     const vao = ['-f', 'concat', '-safe', '0', '-i', `${tam}/ds.txt`]
-    let am = coGiong ? '[0:a]loudnorm=I=-15:TP=-1.5:LRA=11,aresample=48000[g]' : '[0:a]anull[g]'
+    let am
+    if (chung) {
+      // Giọng bắt đầu sau intro. Tiếng gốc của clip intro, outro vẫn giữ; các cảnh có lời đã tắt tiếng gốc.
+      // Chèn hẳn một đoạn im lặng: amix ghép theo thứ tự mẫu, bỏ qua mốc thời gian, nên adelay không có tác dụng.
+      const tre = canh.slice(0, chung.intro).reduce((a, c) => a + c.dur, 0)
+      vao.push('-i', chung.file)
+      const giong = `[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,loudnorm=I=-15:TP=-1.5:LRA=11,` +
+        'aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo'
+      am = '[0:a]aresample=48000[s];' + (tre > 0
+        ? `anullsrc=r=48000:cl=stereo,atrim=duration=${so(tre)},aformat=sample_fmts=fltp[im];${giong}[gi];[im][gi]concat=n=2:v=0:a=1`
+        : giong) + `,apad,atrim=duration=${so(tong)}[v];[s][v]amix=inputs=2:duration=first:normalize=0[g]`
+    } else am = coGiong ? '[0:a]loudnorm=I=-15:TP=-1.5:LRA=11,aresample=48000[g]' : '[0:a]anull[g]'
     if (d.music && d.music.file) {
       const m = d.music.file.startsWith('/') ? d.music.file : `${goc}/${d.music.file}`
       if (!tonTai(m)) loi(`Không thấy file nhạc "${d.music.file}"`)
       vao.push('-stream_loop', '-1', '-i', m)
       // Đưa mọi bài nhạc về cùng độ to trước, để mức mặc định không phụ thuộc bản thu.
       const muc = d.music.volume === undefined ? (coGiong ? 0.12 : 0.9) : d.music.volume
-      am += `;[1:a]loudnorm=I=-15:TP=-1.5,aresample=48000,aformat=channel_layouts=stereo,volume=${muc},` +
+      am += `;[${chung ? 2 : 1}:a]loudnorm=I=-15:TP=-1.5,aresample=48000,aformat=channel_layouts=stereo,volume=${muc},` +
         `atrim=duration=${so(tong)},afade=t=out:st=${so(Math.max(0, tong - 1.2))}:d=1.2[n];` +
         '[g][n]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]'
     } else am += ';[g]anull[a]'
@@ -461,7 +670,7 @@ function dung(file) {
 
     const xem = `${goc}/xem-nhanh.jpg`
     ff(['-i', ra, '-vf', `fps=${so(15 / tong)},scale=270:-2,tile=5x3:padding=6`, '-frames:v', '1', '-update', '1', '-q:v', '3', xem], 'Tạo ảnh xem nhanh')
-    return [`OK: ${ra}`, `Dài: ${tong.toFixed(1)} giây, ${canh.length} cảnh (${canh.map(c => c.dur.toFixed(1)).join(' + ')})`, `Ảnh xem nhanh: ${xem}`].join('\n')
+    return [`OK: ${ra}`, `Dài: ${tong.toFixed(1)} giây, ${canh.length} cảnh (${canh.map(c => c.dur.toFixed(1)).join(' + ')})`, `Ảnh xem nhanh: ${xem}`, ...LUU_Y.map(l => `LƯU Ý: ${l}`)].join('\n')
   } finally {
     $.NSFileManager.defaultManager.removeItemAtPathError(tam, null)
   }

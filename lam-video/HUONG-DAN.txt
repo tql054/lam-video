@@ -11,6 +11,11 @@ MỖI LẦN LÀM VIDEO
 1. Mở Claude, chọn mục Code ở phía trên.
 2. Chỗ chọn thư mục, chọn LamVideo. Nếu Claude hỏi có tin thư mục này không, đồng ý.
 3. Nhắn: bắt đầu
+   Claude hỏi bạn muốn "short quảng cáo ngắn" (gõ vài dòng mô tả, kéo logo,
+   ảnh vào thư mục Claude mở sẵn, không cần quay) hay "video nhiều cảnh" (hỏi từng cảnh).
+   Muốn đi thẳng thì nhắn luôn, ví dụ:
+     Làm short quảng cáo: tiệm Mây Bakery giảm 20% bánh kem từ 1/12 đến 7/12, nhắn tin để đặt.
+     Làm video giới thiệu kem chống nắng, có mình nói, 30 giây.
 4. Trả lời từng câu. Không biết trả lời sao thì nhắn: gợi ý giúp mình
 
 Khi Claude xin phép chạy một việc nào đó để dựng video, bấm cho phép.
